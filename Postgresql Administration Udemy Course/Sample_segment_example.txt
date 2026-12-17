@@ -1,0 +1,52 @@
+1) Create Sample Data:
+---------------------------------------------------------------------------------------
+create table segment_test(a bigint, b varchar(1000), c timestamp, d bool, e float);
+
+INSERT INTO segment_test (a, b, c, d, e)
+SELECT
+ (random() * 10000)::bigint, -- generates a random integer between 0 and 10,000, which is cast to a bigint 
+ ARRAY_TO_STRING(ARRAY(SELECT chr((65 + (random() * 25))::int) FROM generate_series(1, (1000*random())::int)), ''), -- generates a random string of characters of variable length, where each character is an uppercase letter (A-Z), and concatenates them into a single string without any delimiter.
+ NOW() - random() * INTERVAL '365 days', -- generates a random date within the past year 
+ random() < 0.5, -- generates a random boolean value (true or false) 
+ random() * 100 -- generates a random floating-point number between 0 and 100
+FROM generate_series(1, 5000000);
+
+2) size of each row:
+---------------------------------------------------------------------------------------
+select pg_column_size(a) + 
+       pg_column_size(b) + 
+       pg_column_size(c) +
+       pg_column_size(d) +
+       pg_column_size(e)  as row_size
+from segment_test limit 5;
+
+
+3) How many rows in a page:
+---------------------------------------------------------------------------------------
+8kb =8 to 9 rows in a single page
+
+
+4) How many pages in a segment: 1G  - 5000000
+---------------------------------------------------------------------------------------
+(1gb * 1024 * 1042 * 1024) / (8 * 1024) =131072 
+
+5) Location of Sample Table:
+---------------------------------------------------------------------------------------
+select pg_relation_filepath('segment_test);
+
+
+6) Toast:
+---------------------------------------------------------------------------------------
+SELECT
+   c.relname AS source_table_name,
+   c.relpages AS source_table_number_of_pages,
+   c.reltuples AS source_table_number_of_tuples,
+   c.reltoastrelid AS toast_table_oid,
+   t.relname AS toast_table_name,
+   t.relpages AS toast_table_number_of_pages,
+   t.reltuples AS toast_table_number_of_tuples
+FROM
+   pg_class c
+   JOIN pg_class t ON c.reltoastrelid = t.oid
+WHERE
+   t.relpages > 0;
